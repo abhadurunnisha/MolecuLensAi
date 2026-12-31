@@ -15,7 +15,7 @@ val BorderSubtle = Color(0xFFE6E4F0)
 val AccentMint = Color(0xFFD8F3EF)
 val AccentMintStrong = Color(0xFF1BA395)
 
-val TextPrimary = Color(0xFF20243A)
+val TextPrimary = Color(0xFF202033)
 val TextSecondary = Color(0xFF77758A)
 
 val SuccessGreen = Color(0xFF32A875)

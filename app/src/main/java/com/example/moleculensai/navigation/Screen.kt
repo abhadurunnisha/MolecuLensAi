@@ -6,6 +6,7 @@ package com.example.moleculensai.navigation
 sealed class Screen(val route: String) {
     // Module 1: Splash and Onboarding
     data object Splash : Screen("splash")
+    data object OnboardingFlow : Screen("onboarding_flow")
     data object OnboardingDiscover : Screen("onboarding_discover")
     data object OnboardingVisualize3D : Screen("onboarding_visualize_3d")
     data object OnboardingUnderstandAi : Screen("onboarding_understand_ai")
@@ -19,6 +20,7 @@ sealed class Screen(val route: String) {
     // Module 3: Main Application
     data object HomeDashboard : Screen("home_dashboard")
     data object NavigationMenu : Screen("navigation_menu")
+    data object UserProfile : Screen("user_profile")
 
     // Module 4: Drug Discovery and Analysis
     data object CompoundSearch : Screen("compound_search")

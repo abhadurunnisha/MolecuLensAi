@@ -1,6 +1,7 @@
 package com.example.moleculensai.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.moleculensai.data.remote.ApiClient
@@ -26,6 +27,9 @@ import java.io.File
 data class MainUiState(
     val userProfile: UserProfile = UserProfile(),
     val authError: String? = null,
+    val isAuthLoading: Boolean = false,
+    val rememberMe: Boolean = false,
+    val rememberedEmail: String = "",
     val isBackendOnline: Boolean = false,
     val isDemoMode: Boolean = true,
     val selectedDatabase: String = "All",
@@ -49,8 +53,18 @@ data class MainUiState(
 class MolecuLensViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = MolecuLensRepository(application)
+    private val authPrefs = application.getSharedPreferences("moleculens_auth_prefs", Context.MODE_PRIVATE)
 
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val _uiState = MutableStateFlow(
+        MainUiState(
+            rememberMe = authPrefs.getBoolean("remember_me", false),
+            rememberedEmail = if (authPrefs.getBoolean("remember_me", false)) {
+                authPrefs.getString("remembered_email", "").orEmpty()
+            } else {
+                ""
+            }
+        )
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
@@ -92,6 +106,20 @@ class MolecuLensViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(authError = null) }
     }
 
+    fun setRememberMe(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                rememberMe = enabled,
+                rememberedEmail = if (enabled) it.rememberedEmail else ""
+            )
+        }
+        authPrefs.edit().apply {
+            putBoolean("remember_me", enabled)
+            if (!enabled) remove("remembered_email")
+            apply()
+        }
+    }
+
     fun signUp(
         fullName: String,
         email: String,
@@ -130,7 +158,8 @@ class MolecuLensViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun login(email: String, password: String, onSuccess: () -> Unit) {
-        if (!Validators.isValidEmail(email)) {
+        val trimmedEmail = email.trim()
+        if (!Validators.isValidEmail(trimmedEmail)) {
             _uiState.update { it.copy(authError = "Please enter a valid email address.") }
             return
         }
@@ -139,13 +168,36 @@ class MolecuLensViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
 
+        _uiState.update { it.copy(isAuthLoading = true, authError = null) }
         viewModelScope.launch {
-            val result = repository.loginUser(email, password)
+            val result = repository.loginUser(trimmedEmail, password)
             result.onSuccess { profile ->
-                _uiState.update { it.copy(userProfile = profile, authError = null) }
+                val shouldRemember = _uiState.value.rememberMe
+                authPrefs.edit().apply {
+                    putBoolean("remember_me", shouldRemember)
+                    if (shouldRemember) {
+                        putString("remembered_email", profile.email)
+                    } else {
+                        remove("remembered_email")
+                    }
+                    apply()
+                }
+                _uiState.update {
+                    it.copy(
+                        userProfile = profile,
+                        authError = null,
+                        isAuthLoading = false,
+                        rememberedEmail = if (shouldRemember) profile.email else ""
+                    )
+                }
                 onSuccess()
             }.onFailure { err ->
-                _uiState.update { it.copy(authError = err.message ?: "Login failed.") }
+                _uiState.update {
+                    it.copy(
+                        isAuthLoading = false,
+                        authError = err.message ?: "Invalid email or password. Please try again."
+                    )
+                }
             }
         }
     }

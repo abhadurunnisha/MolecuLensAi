@@ -4,13 +4,21 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.moleculensai.components.MolecuLensBottomBar
 import com.example.moleculensai.data.repository.SampleCatalog
 import com.example.moleculensai.ui.admin.AdminDashboardScreen
 import com.example.moleculensai.ui.admin.AdminLoginScreen
@@ -32,6 +40,7 @@ import com.example.moleculensai.ui.compound.TargetSelectionScreen
 import com.example.moleculensai.ui.dashboard.HomeDashboardScreen
 import com.example.moleculensai.ui.dashboard.NavigationMenuScreen
 import com.example.moleculensai.ui.onboarding.OnboardingDiscoverScreen
+import com.example.moleculensai.ui.onboarding.OnboardingFlow
 import com.example.moleculensai.ui.onboarding.OnboardingUnderstandAiScreen
 import com.example.moleculensai.ui.onboarding.OnboardingVisualize3DScreen
 import com.example.moleculensai.ui.prediction.ActivityPredictionScreen
@@ -39,10 +48,31 @@ import com.example.moleculensai.ui.prediction.CombinedResultsScreen
 import com.example.moleculensai.ui.prediction.MolecularFingerprintScreen
 import com.example.moleculensai.ui.prediction.ShapExplanationScreen
 import com.example.moleculensai.ui.prediction.ToxicityPredictionScreen
+import com.example.moleculensai.ui.profile.UserProfileScreen
 import com.example.moleculensai.ui.reports.ResearchReportScreen
 import com.example.moleculensai.ui.settings.SettingsAndLogoutScreen
 import com.example.moleculensai.ui.splash.SplashScreen
+import com.example.moleculensai.ui.theme.BackgroundWhite
 import com.example.moleculensai.viewmodel.MolecuLensViewModel
+
+private fun NavHostController.navigateToBottomTab(tab: BottomNavTab) {
+    val currentRoute = currentDestination?.route
+    if (currentRoute == tab.route) return
+
+    // If tapping the active tab while on one of its nested screens, pop back to its root
+    // when that root is already present on the back stack.
+    if (bottomTabForRoute(currentRoute) == tab && popBackStack(tab.route, inclusive = false)) {
+        return
+    }
+
+    navigate(tab.route) {
+        popUpTo(Screen.HomeDashboard.route) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 @Composable
 fun AppNavigation(
@@ -50,29 +80,59 @@ fun AppNavigation(
     navController: NavHostController = rememberNavController()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val activeBottomTab = bottomTabForRoute(navBackStackEntry?.destination?.route)
 
-    NavHost(
-        navController = navController,
-        startDestination = Screen.Splash.route,
-        enterTransition = {
-            fadeIn(animationSpec = tween(220)) + slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Left,
-                animationSpec = tween(240)
-            )
-        },
-        exitTransition = {
-            fadeOut(animationSpec = tween(180))
-        },
-        popEnterTransition = {
-            fadeIn(animationSpec = tween(220)) + slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Right,
-                animationSpec = tween(240)
-            )
-        },
-        popExitTransition = {
-            fadeOut(animationSpec = tween(180))
+    Scaffold(
+        containerColor = BackgroundWhite,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (activeBottomTab != null) {
+                MolecuLensBottomBar(
+                    currentTab = activeBottomTab,
+                    onSelectTab = { tab -> navController.navigateToBottomTab(tab) }
+                )
+            }
         }
-    ) {
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = Screen.Splash.route,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+            enterTransition = {
+                val isTabSwitch = initialState.destination.route in topLevelBottomNavRoutes &&
+                    targetState.destination.route in topLevelBottomNavRoutes
+                if (isTabSwitch) {
+                    fadeIn(animationSpec = tween(200))
+                } else {
+                    fadeIn(animationSpec = tween(220)) + slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Left,
+                        animationSpec = tween(240)
+                    )
+                }
+            },
+            exitTransition = {
+                fadeOut(animationSpec = tween(160))
+            },
+            popEnterTransition = {
+                val isTabSwitch = initialState.destination.route in topLevelBottomNavRoutes &&
+                    targetState.destination.route in topLevelBottomNavRoutes
+                if (isTabSwitch) {
+                    fadeIn(animationSpec = tween(200))
+                } else {
+                    fadeIn(animationSpec = tween(220)) + slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                        animationSpec = tween(240)
+                    )
+                }
+            },
+            popExitTransition = {
+                fadeOut(animationSpec = tween(160))
+            }
+        ) {
         // ==================== MODULE 1: SPLASH & ONBOARDING ====================
         // Screen 01
         composable(Screen.Splash.route) {
@@ -81,11 +141,21 @@ fun AppNavigation(
                     val dest = if (state.userProfile.isLoggedIn) {
                         Screen.HomeDashboard.route
                     } else {
-                        Screen.OnboardingDiscover.route
+                        Screen.OnboardingFlow.route
                     }
                     navController.navigate(dest) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
                     }
+                }
+            )
+        }
+
+        // Connected 3-page Onboarding Flow (Screens 01 → 02 → 03 → Login)
+        composable(Screen.OnboardingFlow.route) {
+            OnboardingFlow(
+                onFinishedToLogin = {
+                    viewModel.clearAuthError()
+                    navController.navigate(Screen.Login.route)
                 }
             )
         }
@@ -122,7 +192,7 @@ fun AppNavigation(
             OnboardingUnderstandAiScreen(
                 onGetStarted = {
                     viewModel.clearAuthError()
-                    navController.navigate(Screen.SignUp.route)
+                    navController.navigate(Screen.Login.route)
                 },
                 onLogin = {
                     viewModel.clearAuthError()
@@ -139,9 +209,7 @@ fun AppNavigation(
                 errorMessage = state.authError,
                 onCreateAccount = { name, email, pwd, confirm ->
                     viewModel.signUp(name, email, pwd, confirm) {
-                        navController.navigate(Screen.ProfileSetup.route) {
-                            popUpTo(Screen.OnboardingDiscover.route) { inclusive = false }
-                        }
+                        navController.navigate(Screen.ProfileSetup.route)
                     }
                 },
                 onNavigateToLogin = {
@@ -156,17 +224,15 @@ fun AppNavigation(
         composable(Screen.Login.route) {
             LoginScreen(
                 errorMessage = state.authError,
+                isLoading = state.isAuthLoading,
+                rememberMe = state.rememberMe,
+                rememberedEmail = state.rememberedEmail,
+                onRememberMeChange = { viewModel.setRememberMe(it) },
+                onClearError = { viewModel.clearAuthError() },
                 onLogin = { email, pwd ->
                     viewModel.login(email, pwd) {
                         navController.navigate(Screen.HomeDashboard.route) {
-                            popUpTo(Screen.OnboardingDiscover.route) { inclusive = true }
-                        }
-                    }
-                },
-                onQuickDemoLogin = {
-                    viewModel.quickDemoLogin {
-                        navController.navigate(Screen.HomeDashboard.route) {
-                            popUpTo(Screen.OnboardingDiscover.route) { inclusive = true }
+                            popUpTo(0) { inclusive = true }
                         }
                     }
                 },
@@ -193,8 +259,14 @@ fun AppNavigation(
                 currentProfile = state.userProfile,
                 onSaveProfile = { inst, field, desig ->
                     viewModel.saveProfile(inst, field, desig) {
-                        navController.navigate(Screen.HomeDashboard.route) {
-                            popUpTo(Screen.OnboardingDiscover.route) { inclusive = true }
+                        val openedFromProfile =
+                            navController.previousBackStackEntry?.destination?.route == Screen.UserProfile.route
+                        if (openedFromProfile) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(Screen.HomeDashboard.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
                     }
                 },
@@ -210,10 +282,10 @@ fun AppNavigation(
                 history = state.analysisHistory,
                 isDemoMode = state.isDemoMode,
                 onOpenMenu = { navController.navigate(Screen.NavigationMenu.route) },
-                onAnalyseCompound = { navController.navigate(Screen.CompoundSearch.route) },
-                onSearchCompounds = { navController.navigate(Screen.CompoundSearch.route) },
+                onAnalyseCompound = { navController.navigateToBottomTab(BottomNavTab.DISCOVER) },
+                onSearchCompounds = { navController.navigateToBottomTab(BottomNavTab.DISCOVER) },
                 onMyAnalysis = { navController.navigate(Screen.CombinedResults.route) },
-                onChatAssistant = { navController.navigate(Screen.AiResearchAssistant.route) },
+                onChatAssistant = { navController.navigateToBottomTab(BottomNavTab.RESEARCH) },
                 onReports = { navController.navigate(Screen.ResearchReport.route) },
                 on3DView = { navController.navigate(Screen.Molecular3DView.route) },
                 onCompare = { navController.navigate(Screen.CompoundComparison.route) },
@@ -230,17 +302,29 @@ fun AppNavigation(
             NavigationMenuScreen(
                 userProfile = state.userProfile,
                 onClose = { navController.popBackStack() },
-                onHome = {
-                    navController.navigate(Screen.HomeDashboard.route) {
-                        popUpTo(Screen.HomeDashboard.route) { inclusive = true }
-                    }
-                },
-                onAnalyseCompound = { navController.navigate(Screen.CompoundSearch.route) },
-                onMyAnalysis = { navController.navigate(Screen.CombinedResults.route) },
-                onChatAssistant = { navController.navigate(Screen.AiResearchAssistant.route) },
                 onReports = { navController.navigate(Screen.ResearchReport.route) },
                 onSettings = { navController.navigate(Screen.SettingsAndLogout.route) },
                 onAdminPortal = { navController.navigate(Screen.AdminLogin.route) },
+                onLogout = {
+                    viewModel.logout {
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        // User Profile (Profile bottom navigation tab)
+        composable(Screen.UserProfile.route) {
+            UserProfileScreen(
+                userProfile = state.userProfile,
+                savedAnalysesCount = state.analysisHistory.size,
+                isDemoMode = state.isDemoMode,
+                onEditProfile = { navController.navigate(Screen.ProfileSetup.route) },
+                onOpenReports = { navController.navigate(Screen.ResearchReport.route) },
+                onOpenSettings = { navController.navigate(Screen.SettingsAndLogout.route) },
+                onOpenAdminPortal = { navController.navigate(Screen.AdminLogin.route) },
                 onLogout = {
                     viewModel.logout {
                         navController.navigate(Screen.Login.route) {
@@ -486,5 +570,6 @@ fun AppNavigation(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
     }
 }

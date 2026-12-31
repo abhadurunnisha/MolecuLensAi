@@ -19,10 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
@@ -33,10 +29,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
@@ -59,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.moleculensai.navigation.BottomNavTab
 import com.example.moleculensai.ui.theme.AccentMint
 import com.example.moleculensai.ui.theme.AccentMintStrong
 import com.example.moleculensai.ui.theme.BackgroundWhite
@@ -471,55 +470,59 @@ fun MetricStatTile(
 
 @Composable
 fun MolecuLensBottomBar(
-    currentTab: String,
-    onNavigateHome: () -> Unit,
-    onNavigateAnalyse: () -> Unit,
-    onNavigateResults: () -> Unit,
-    onNavigateAssistant: () -> Unit,
-    onNavigateReports: () -> Unit
+    currentTab: BottomNavTab,
+    onSelectTab: (BottomNavTab) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    NavigationBar(
-        containerColor = BackgroundWhite,
-        tonalElevation = 0.dp
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(BackgroundWhite)
     ) {
-        val items = listOf(
-            Triple("home", "Home", Icons.Rounded.Home) to onNavigateHome,
-            Triple("analyse", "Analyse", Icons.Rounded.Science) to onNavigateAnalyse,
-            Triple("results", "Results", Icons.Rounded.Analytics) to onNavigateResults,
-            Triple("chat", "AI Chat", Icons.Rounded.ChatBubbleOutline) to onNavigateAssistant,
-            Triple("reports", "Reports", Icons.Rounded.Description) to onNavigateReports
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = BorderSubtle
         )
-
-        items.forEach { (meta, onClick) ->
-            val (key, label, icon) = meta
-            val selected = currentTab == key
-            NavigationBarItem(
-                selected = selected,
-                onClick = onClick,
-                icon = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label
+        NavigationBar(
+            containerColor = BackgroundWhite,
+            contentColor = TextPrimary,
+            tonalElevation = 0.dp,
+            windowInsets = NavigationBarDefaults.windowInsets
+        ) {
+            BottomNavTab.entries.forEach { tab ->
+                val selected = currentTab == tab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab) },
+                    alwaysShowLabel = true,
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.contentDescription
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) PrimaryPurple else TextSecondary,
+                                letterSpacing = 0.sp
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = PrimaryPurple,
+                        selectedTextColor = PrimaryPurple,
+                        indicatorColor = SecondaryLavender,
+                        unselectedIconColor = TextSecondary,
+                        unselectedTextColor = TextSecondary
                     )
-                },
-                label = {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (selected) PrimaryPurple else TextSecondary,
-                            letterSpacing = 0.sp
-                        ),
-                        maxLines = 1
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = PrimaryPurple,
-                    selectedTextColor = PrimaryPurple,
-                    indicatorColor = AccentMint,
-                    unselectedIconColor = TextSecondary,
-                    unselectedTextColor = TextSecondary
                 )
-            )
+            }
         }
     }
 }
